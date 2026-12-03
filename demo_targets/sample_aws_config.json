@@ -1,0 +1,57 @@
+{
+  "s3_buckets": [
+    {
+      "name": "customer-kyc-documents-production",
+      "public_access_block": {
+        "BlockPublicAcls": false,
+        "BlockPublicPolicy": false,
+        "IgnorePublicAcls": false,
+        "RestrictPublicBuckets": false
+      },
+      "is_public_acl": true
+    },
+    {
+      "name": "internal-encrypted-logs",
+      "public_access_block": {
+        "BlockPublicAcls": true,
+        "BlockPublicPolicy": true,
+        "IgnorePublicAcls": true,
+        "RestrictPublicBuckets": true
+      },
+      "is_public_acl": false
+    }
+  ],
+  "iam": {
+    "root_mfa_enabled": false,
+    "policies": [
+      {
+        "policy_name": "OverlyPermissiveDevPolicy",
+        "statements": [
+          {
+            "Effect": "Allow",
+            "Action": "*",
+            "Resource": "*"
+          }
+        ]
+      }
+    ]
+  },
+  "security_groups": [
+    {
+      "group_id": "sg-01ab23cd45ef",
+      "group_name": "production-database-sg",
+      "ingress_rules": [
+        {
+          "cidr_ip": "0.0.0.0/0",
+          "from_port": 5432,
+          "to_port": 5432
+        },
+        {
+          "cidr_ip": "0.0.0.0/0",
+          "from_port": 22,
+          "to_port": 22
+        }
+      ]
+    }
+  ]
+}
