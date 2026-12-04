@@ -1,9 +1,9 @@
-# System Design Document: CloudSentinel (AegisAudit)
-## Autonomous Cloud Posture & DevSecOps Compliance Auditor
+# System Design Document: EDITH (AegisAudit Core)
+## Multi-Domain Cloud Posture & Security Auditor
 
-**Target Ecosystem:** Cloud Security Posture Management (CSPM), AppSec & Container Infrastructure  
-**Classification:** Extensible Multi-Domain Security Assessment Engine ("Google Lighthouse for Security")  
-**Author:** Gaurang Purohit (Computer Science & Cybersecurity Engineer)
+**Target Ecosystem:** Cloud Security Posture Management (CSPM), AppSec & Container Hygiene  
+**Classification:** Modular Python Security Assessment Tool (Proof-of-Concept)  
+**Author:** Gorang Purohit (Computer Science Engineering Student — Cybersecurity)
 
 ---
 
@@ -124,9 +124,7 @@ Every finding outputs an exact copy-paste CLI remediation command (e.g., `aws s3
 
 ---
 
-## 6. Performance & SLA Targets
-
-* **Full Audit Execution Speed:** $\le 500\text{ ms}$ for standard repository & cloud config
-* **Memory Footprint:** $\le 45\text{ MB}$ RAM
-* **False Positive Filtering:** Built-in heuristics ignoring documentation example keys (`AKIAIOSFODNN7EXAMPLE`)
-* **Zero External Network Dependencies:** $100\%$ local and offline capable
+## 6. Design Goals & Scope
+* **Modular Plugin Architecture:** Separates Cloud, Secret, Container, and Web checks behind `BaseCheck`.
+* **False Positive Filtering:** Basic allowlist filtering for documentation example keys (`AKIAIOSFODNN7EXAMPLE`).
+* **Offline & Local-First Capable:** Runs cloud config, secret regex, and Dockerfile checks locally without requiring live AWS credentials.

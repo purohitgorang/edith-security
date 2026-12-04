@@ -5,9 +5,9 @@
 [![Secrets](https://img.shields.io/badge/Secret%20Scanner-High--Entropy%20Regex-red)](#domain-3-secret--credential-exposure-scanner)
 [![Containers](https://img.shields.io/badge/Containers-Docker%20Hardening-orange)](#domain-4-docker--container-hardening)
 
-> **EDITH** *(powered by the AegisAudit core engine)* is an extensible security assessment engine inspired by commercial CSPM platforms (like **Wiz** and **Prowler**).
+> **EDITH** *(powered by the AegisAudit core engine)* is an extensible Python security assessment tool inspired by commercial CSPM platforms (like **Wiz** and **Prowler**).
 >
-> Built to eliminate modern **DevSecOps tool sprawl**, EDITH scans AWS Cloud Configurations, Web Perimeters, Plaintext Secret Leaks, and Docker Container files in seconds to calculate an actionable **0–100 Security Posture Score** and output self-contained Executive HTML and JSON compliance reports.
+> Built as a Cybersecurity student R&D project to explore unified **DevSecOps auditing**, EDITH scans cloud configuration JSONs, HTTP web perimeter headers, local codebase secret patterns, and Dockerfiles to calculate a **0–100 Security Posture Score** and output self-contained HTML and JSON reports.
 
 ---
 
@@ -109,7 +109,8 @@ $$\text{Security Score} = \max\left(0, 100 - \sum \text{Deductions}\right)$$
 
 ### 1. Run the Live End-to-End Audit Demo
 ```bash
-cd C:\Users\Animesh\Projects\13-aegis-audit
+git clone https://github.com/purohitgorang/edith-security.git
+cd edith-security
 python scripts/run_audit_demo.py
 ```
 This runs a multi-domain audit across the built-in `demo_targets/` and generates:
@@ -124,9 +125,9 @@ python -m pytest tests -v
 ### 3. Scan Any Codebase or Target via CLI
 ```bash
 # Scan a local project directory for secrets and Dockerfile risks
-python aegisaudit/cli.py --path C:\Users\Animesh\Projects\11-aegis-oms
+python aegisaudit/cli.py --path ./demo_targets
 
-# Scan a target web application for headers and SSL
+# Scan a target web application for HTTP security headers
 python aegisaudit/cli.py --target-url https://example.com
 
 # Scan cloud infrastructure from a config dump
@@ -155,6 +156,6 @@ python aegisaudit/cli.py --cloud-config demo_targets/sample_aws_config.json --ht
 ---
 
 ## 👤 Author
-**Gaurang Purohit**  
-Computer Science & Cybersecurity Engineer  
+**Gorang Purohit**  
+Computer Science Engineering (CSE) Student • Cybersecurity  
 [LinkedIn](https://www.linkedin.com/in/gorangpurohit/)
