@@ -33,6 +33,16 @@ class Finding(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class AttackPath(BaseModel):
+    id: str
+    title: str
+    severity: Severity
+    summary: str
+    domains: List[str]
+    finding_ids: List[str]
+    remediation: str
+
+
 class AuditReport(BaseModel):
     audit_id: str
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -41,5 +51,7 @@ class AuditReport(BaseModel):
     summary: Dict[str, int]
     domain_scores: Dict[str, int]
     findings: List[Finding]
+    attack_paths: List[AttackPath] = Field(default_factory=list)
+    warnings: List[str] = Field(default_factory=list)
 
     model_config = {"from_attributes": True}

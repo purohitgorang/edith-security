@@ -11,12 +11,20 @@ EDITH is an asynchronous multi-domain security posture auditor. Instead of runni
 
 | Domain | Rules Checked | What It Reads |
 |---|---|---|
-| `CLOUD_POSTURE` | Public S3 buckets/ACLs, Root MFA disabled, IAM wildcard `*:*` policies, Security Groups open (`0.0.0.0/0` on SSH `22`, DB ports, etc.) | AWS config JSON (`demo_targets/sample_aws_config.json` or custom JSON) |
-| `SECRET_LEAKS` | Hardcoded AWS keys (`AKIA...`), secret keys, database connection URIs with passwords, API tokens | Local files inside `--path` (e.g. `demo_targets/exposed_secrets/.env.sample`) |
-| `CONTAINER_HARDENING` | Exposed `/var/run/docker.sock`, explicit `USER root`, missing non-root `USER`, mutable `:latest` base image | `Dockerfile`s inside `--path` (e.g. `demo_targets/vulnerable_docker/Dockerfile`) |
-| `WEB_PERIMETER` | Missing `Content-Security-Policy`, `Strict-Transport-Security`, `X-Frame-Options`, `X-Content-Type-Options`, server banner leaks (`Server`, `X-Powered-By`), SSL/TLS validity & expiry | Live `--target-url` HTTP headers & TLS handshake on port `443` |
+| `CLOUD_POSTURE` | Public S3 buckets/ACLs, Root MFA disabled, IAM wildcard `*:*` policies, Security Groups open (`0.0.0.0/0` on SSH `22`, DB ports, or `-1` all-traffic rules) | AWS config JSON (`demo_targets/sample_aws_config.json` or custom JSON) |
+| `SECRET_LEAKS` | Hardcoded AWS keys (`AKIA...`), OpenAI/LLM keys (`sk-...`), high-entropy tokens (`>= 3.7` bits/char), DB connection URIs with passwords, API tokens | Local files inside `--path` (automatically skipping `.git`, `.venv`, `node_modules`) |
+| `CONTAINER_HARDENING` | Exposed `/var/run/docker.sock`, explicit `USER root`, missing non-root `USER`, mutable `:latest` base image, `docker-compose.yml` (`privileged: true`, `network_mode: host`, `0.0.0.0` port binds) | `Dockerfile`s & `docker-compose*.yml` inside `--path` |
+| `WEB_PERIMETER` | Unencrypted `http://` URLs (`HIGH`), missing `Content-Security-Policy`, `Strict-Transport-Security`, `X-Frame-Options`, `X-Content-Type-Options`, server banner leaks (`Server`, `X-Powered-By`), async SSL/TLS expiry check | Live `--target-url` HTTP headers & TLS handshake on port `443` |
 
 ---
+
+## 2. Correlated Attack Paths (Toxic Combinations)
+Beyond single findings, EDITH correlates cross-domain weaknesses into realistic exploit chains:
+- **`PATH-CLOUD-TAKEOVER`**: Public cloud ingress or S3 exposure + leaked cloud/LLM secrets in repo -> external credential abuse & lateral movement.
+- **`PATH-HOST-ESCAPE`**: Exposed `docker.sock` or privileged container + leaked repository secret -> full host breakout & credential theft.
+- **`PATH-WEB-CRED`**: Missing CSP / cleartext HTTP (`WEB_PERIMETER`) + hardcoded repository secrets (`SECRET_LEAKS`) -> elevated session hijack or credential exposure risk.
+
+Any plugin error is surfaced as a non-silent **Scanner Telemetry Warning** banner instead of returning a false clean pass.
 
 ## 2. How the 0–100 Posture Score Works
 Every scan starts at **100** and subtracts points per finding:
@@ -49,9 +57,9 @@ Open **`http://127.0.0.1:8013`** in your browser.
 ### Scanning Your Own Target (Not Just Demo Data)
 1. Click **Target** in the top bar to open the slide-over drawer.
 2. Switch from **Demo Baseline** to **Custom Target**.
-3. Fill in any combination of:
+3. Pick a **Real-World Quick Preset** (`Drone Hawk + Portfolio`, `Live Portfolio Only`, or `EDITH Repo + Localhost`) **or** fill in any combination of:
    - **Live Website URL** (e.g. `https://example.com`) — checks real HTTP headers & TLS certificate.
-   - **Local Directory / Repo Path** (e.g. `C:\Users\Animesh\Projects\04-dronewatch`) — scans for secrets & Dockerfiles.
+   - **Local Directory / Repo Path** (e.g. `C:\Users\Animesh\Projects\04-dronewatch`) — scans for secrets, `Dockerfile`s, and `docker-compose*.yml`.
    - **AWS Infrastructure JSON** — paste an S3/IAM/Security Group config JSON.
 4. Uncheck any domain you want to skip, then click **Run Audit Now**.
 

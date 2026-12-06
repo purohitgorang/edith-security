@@ -69,3 +69,23 @@ async def test_security_group_open_ports():
     assert len(findings) == 1
     assert "PostgreSQL" in findings[0].title
     assert findings[0].severity == Severity.CRITICAL
+
+
+@pytest.mark.asyncio
+async def test_security_group_all_traffic_none_ports():
+    check = SecurityGroupOpenIngressCheck()
+    context = {
+        "security_groups": [
+            {
+                "group_id": "sg-all",
+                "group_name": "wide-open",
+                "ingress_rules": [
+                    {"cidr_ip": "0.0.0.0/0", "ip_protocol": "-1", "from_port": None, "to_port": None}
+                ],
+            }
+        ]
+    }
+    findings = await check.run(context)
+    assert len(findings) == 1
+    assert findings[0].severity == Severity.CRITICAL
+    assert "ALL Traffic" in findings[0].title

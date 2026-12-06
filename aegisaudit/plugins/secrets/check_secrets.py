@@ -1,9 +1,21 @@
+import math
 import os
 import re
 from pathlib import Path
 from typing import List, Dict, Any
 from aegisaudit.plugins.base import BaseCheck
 from aegisaudit.core.model import Finding, Severity, Domain
+
+
+def shannon_entropy(data: str) -> float:
+    if not data:
+        return 0.0
+    counts: Dict[str, int] = {}
+    for ch in data:
+        counts[ch] = counts.get(ch, 0) + 1
+    length = len(data)
+    return -sum((c / length) * math.log2(c / length) for c in counts.values())
+
 
 SECRET_PATTERNS = [
     {
@@ -35,6 +47,13 @@ SECRET_PATTERNS = [
         "remediation": "Revoke token on GitHub Developer Settings and restrict scope."
     },
     {
+        "name": "OpenAI / LLM API Key",
+        "pattern": re.compile(r"\b(sk-(?:proj-)?[A-Za-z0-9_-]{24,})\b"),
+        "severity": Severity.CRITICAL,
+        "framework": "OWASP Top 10 A07: Identification Failures",
+        "remediation": "Revoke the exposed API key immediately and inject it via environment variables."
+    },
+    {
         "name": "Database Connection Password",
         "pattern": re.compile(r"(?:postgres|mysql|mongodb|redis):\/\/[^:\s]+:([^@\s]+)@"),
         "severity": Severity.HIGH,
@@ -49,6 +68,10 @@ SECRET_PATTERNS = [
         "remediation": "Roll Stripe API key in Dashboard immediately to prevent unauthorized credit card charges."
     }
 ]
+
+GENERIC_ASSIGN_RE = re.compile(
+    r"(?i)\b(?:api_?key|secret_?key|access_?token|auth_?token|private_?token)\s*[:=]\s*['\"]([A-Za-z0-9_/+=-]{20,})['\"]"
+)
 
 SAFE_EXAMPLE_STRINGS = {
     "AKIAIOSFODNN7EXAMPLE",
@@ -116,7 +139,7 @@ class SecretExposureCheck(BaseCheck):
         lines = content.splitlines()
 
         for line_num, line in enumerate(lines, 1):
-            # Skip comment lines containing common documentation placeholders
+            matched_line = False
             for rule in SECRET_PATTERNS:
                 match = rule["pattern"].search(line)
                 if match:
@@ -127,6 +150,7 @@ class SecretExposureCheck(BaseCheck):
                         continue
 
                     masked_val = detected_val[:4] + "*" * (len(detected_val) - 8) + detected_val[-4:] if len(detected_val) > 8 else "***"
+                    matched_line = True
 
                     findings.append(Finding(
                         id=f"{self.rule_id}-{rule['name'].lower().replace(' ', '-')}-{line_num}",
@@ -139,3 +163,21 @@ class SecretExposureCheck(BaseCheck):
                         remediation=rule["remediation"],
                         compliance_framework=rule["framework"]
                     ))
+
+            if not matched_line:
+                m_gen = GENERIC_ASSIGN_RE.search(line)
+                if m_gen:
+                    val = m_gen.group(1)
+                    if val not in SAFE_EXAMPLE_STRINGS and "EXAMPLE" not in val and shannon_entropy(val) >= 3.7:
+                        masked_val = val[:4] + "*" * (len(val) - 8) + val[-4:]
+                        findings.append(Finding(
+                            id=f"{self.rule_id}-high-entropy-{line_num}",
+                            rule_name=f"{self.rule_name} (High-Entropy Secret)",
+                            domain=self.domain,
+                            severity=Severity.HIGH,
+                            title=f"High-Entropy Hardcoded Secret in {os.path.basename(filepath)}",
+                            description=f"Detected high-entropy token ({masked_val}, {shannon_entropy(val):.2f} bits/char) on line {line_num}.",
+                            resource=f"{filepath}:{line_num}",
+                            remediation="Move secrets out of source code into environment variables or a secret manager.",
+                            compliance_framework="OWASP Top 10 A07 / Secrets Hygiene"
+                        ))

@@ -1,9 +1,17 @@
+import asyncio
 import ssl
 import socket
 from datetime import datetime, timezone
 from typing import List, Dict, Any
 from aegisaudit.plugins.base import BaseCheck
 from aegisaudit.core.model import Finding, Severity, Domain
+
+
+def _fetch_cert_sync(host: str, port: int) -> Dict[str, Any]:
+    ctx = ssl.create_default_context()
+    with socket.create_connection((host, port), timeout=3.0) as sock:
+        with ctx.wrap_socket(sock, server_hostname=host) as ssock:
+            return ssock.getpeercert()
 
 
 class SSLCertificateCheck(BaseCheck):
@@ -23,10 +31,7 @@ class SSLCertificateCheck(BaseCheck):
 
         if not cert_data and host:
             try:
-                ctx = ssl.create_default_context()
-                with socket.create_connection((host, port), timeout=3.0) as sock:
-                    with ctx.wrap_socket(sock, server_hostname=host) as ssock:
-                        cert_data = ssock.getpeercert()
+                cert_data = await asyncio.to_thread(_fetch_cert_sync, host, port)
             except Exception as e:
                 # Host may not have SSL or is unreachable
                 findings.append(Finding(

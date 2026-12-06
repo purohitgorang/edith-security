@@ -6,9 +6,13 @@ from aegisaudit.plugins.base import BaseCheck
 from aegisaudit.core.model import Finding, Severity, Domain
 
 
+IGNORED_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", "reports"}
+COMPOSE_NAMES = {"docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"}
+
+
 class DockerfileHardeningCheck(BaseCheck):
     rule_id = "CONT-DOC-001"
-    rule_name = "Dockerfile & Container Configuration Hardening"
+    rule_name = "Dockerfile & Compose Configuration Hardening"
     domain = Domain.CONTAINER_HARDENING
     severity = Severity.HIGH
     compliance_framework = "CIS Docker Benchmark 4.1 & 4.6"
@@ -19,29 +23,99 @@ class DockerfileHardeningCheck(BaseCheck):
         target_path = Path(scan_path)
 
         dockerfiles_to_check = []
+        compose_to_check = []
 
         # If direct content provided in context
         if "dockerfile_content" in context:
             self._audit_dockerfile("Dockerfile", context["dockerfile_content"], findings)
             return findings
 
-        if target_path.is_file() and "dockerfile" in target_path.name.lower():
-            dockerfiles_to_check.append(target_path)
+        if target_path.is_file():
+            lname = target_path.name.lower()
+            if "dockerfile" in lname:
+                dockerfiles_to_check.append(target_path)
+            elif lname in COMPOSE_NAMES or "docker-compose" in lname:
+                compose_to_check.append(target_path)
         elif target_path.is_dir():
-            for root, _, files in os.walk(target_path):
+            for root, dirs, files in os.walk(target_path):
+                dirs[:] = [d for d in dirs if d not in IGNORED_DIRS]
                 for f in files:
-                    if f.lower() == "dockerfile" or f.lower().endswith(".dockerfile"):
+                    lf = f.lower()
+                    if lf == "dockerfile" or lf.endswith(".dockerfile"):
                         dockerfiles_to_check.append(Path(root) / f)
+                    elif lf in COMPOSE_NAMES or (lf.startswith("docker-compose") and lf.endswith((".yml", ".yaml"))):
+                        compose_to_check.append(Path(root) / f)
 
         for df_path in dockerfiles_to_check:
             try:
                 with open(df_path, "r", encoding="utf-8", errors="ignore") as f:
-                    content = f.read()
-                    self._audit_dockerfile(str(df_path), content, findings)
+                    self._audit_dockerfile(str(df_path), f.read(), findings)
+            except Exception:
+                pass
+
+        for cmp_path in compose_to_check:
+            try:
+                with open(cmp_path, "r", encoding="utf-8", errors="ignore") as f:
+                    self._audit_compose(str(cmp_path), f.read(), findings)
             except Exception:
                 pass
 
         return findings
+
+    def _audit_compose(self, filepath: str, content: str, findings: List[Finding]) -> None:
+        for line_num, raw_line in enumerate(content.splitlines(), 1):
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            low = line.lower()
+            if re.match(r"^privileged:\s*true\b", low):
+                findings.append(Finding(
+                    id=f"{self.rule_id}-compose-privileged-{line_num}",
+                    rule_name="Privileged Container Mode",
+                    domain=self.domain,
+                    severity=Severity.CRITICAL,
+                    title=f"Compose Enables 'privileged: true' in {os.path.basename(filepath)}",
+                    description=f"Line {line_num} grants full Linux host capabilities and device access to the container.",
+                    resource=f"{filepath}:{line_num}",
+                    remediation="Remove 'privileged: true' and grant only minimal Linux capabilities with cap_add if required.",
+                    compliance_framework="CIS Docker Benchmark 5.4"
+                ))
+            if "/var/run/docker.sock" in low:
+                findings.append(Finding(
+                    id=f"{self.rule_id}-compose-sock-{line_num}",
+                    rule_name="Docker Daemon Socket Mount",
+                    domain=self.domain,
+                    severity=Severity.CRITICAL,
+                    title=f"Compose Mounts Host Docker Socket in {os.path.basename(filepath)}",
+                    description=f"Line {line_num} mounts /var/run/docker.sock, giving the container root-equivalent control over the host.",
+                    resource=f"{filepath}:{line_num}",
+                    remediation="Remove the docker.sock volume mount or route through a restricted read-only socket proxy.",
+                    compliance_framework="CIS Docker Benchmark 5.31"
+                ))
+            if re.match(r"^network_mode:\s*['\"]?host['\"]?", low):
+                findings.append(Finding(
+                    id=f"{self.rule_id}-compose-hostnet-{line_num}",
+                    rule_name="Host Network Namespace Sharing",
+                    domain=self.domain,
+                    severity=Severity.HIGH,
+                    title=f"Compose Uses 'network_mode: host' in {os.path.basename(filepath)}",
+                    description=f"Line {line_num} disables container network isolation, exposing host interfaces directly.",
+                    resource=f"{filepath}:{line_num}",
+                    remediation="Use an isolated bridge network and publish only required ports.",
+                    compliance_framework="CIS Docker Benchmark 5.9"
+                ))
+            if re.search(r"0\.0\.0\.0:\d+:\d+", low):
+                findings.append(Finding(
+                    id=f"{self.rule_id}-compose-bind-all-{line_num}",
+                    rule_name="Wildcard Host Port Binding",
+                    domain=self.domain,
+                    severity=Severity.MEDIUM,
+                    title=f"Compose Binds Service to 0.0.0.0 in {os.path.basename(filepath)}",
+                    description=f"Line {line_num} exposes container port on all host interfaces (0.0.0.0).",
+                    resource=f"{filepath}:{line_num}",
+                    remediation="Bind internal services to 127.0.0.1 (e.g. '127.0.0.1:8080:8080') behind a reverse proxy.",
+                    compliance_framework="CIS Docker Benchmark 5.13"
+                ))
 
     def _audit_dockerfile(self, filepath: str, content: str, findings: List[Finding]) -> None:
         lines = content.splitlines()

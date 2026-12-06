@@ -32,11 +32,30 @@ class SecurityGroupOpenIngressCheck(BaseCheck):
                 cidr = rule.get("cidr_ip", "")
                 from_port = rule.get("from_port")
                 to_port = rule.get("to_port")
+                proto = str(rule.get("ip_protocol", "tcp")).lower()
 
                 if cidr in ("0.0.0.0/0", "::/0"):
+                    # Handle wildcard/all-traffic rules (IpProtocol="-1" or missing port range)
+                    if proto == "-1" or from_port is None or to_port is None:
+                        findings.append(Finding(
+                            id=f"{self.rule_id}-{sg_id}-all-traffic",
+                            rule_name=self.rule_name,
+                            domain=self.domain,
+                            severity=Severity.CRITICAL,
+                            title=f"Security Group '{sg_name}' ({sg_id}) Allows ALL Traffic from {cidr}",
+                            description=f"Security group {sg_id} permits unrestricted ingress across all ports/protocols from {cidr}.",
+                            resource=f"arn:aws:ec2:::security-group/{sg_id}",
+                            remediation=(
+                                f"aws ec2 revoke-security-group-ingress --group-id {sg_id} --protocol all --cidr {cidr}\n"
+                                "Replace with least-privilege port and CIDR rules."
+                            ),
+                            compliance_framework=self.compliance_framework
+                        ))
+                        continue
+
                     # Check if any dangerous ports are covered
                     for d_port, (svc_name, default_sev) in DANGEROUS_PORTS.items():
-                        if from_port <= d_port <= to_port:
+                        if int(from_port) <= d_port <= int(to_port):
                             findings.append(Finding(
                                 id=f"{self.rule_id}-{sg_id}-{d_port}",
                                 rule_name=self.rule_name,

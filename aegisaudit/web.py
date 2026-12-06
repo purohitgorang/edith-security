@@ -327,6 +327,30 @@ HTML_DASHBOARD = r"""<!DOCTYPE html>
     font-family: ui-monospace, monospace; font-size: 11.5px; color: #d4d4d8; overflow-x: auto; white-space: pre;
   }
 
+  /* Attack Paths & Warnings */
+  .warn-banner {
+    display: none; margin-bottom: 16px; background: rgba(245, 158, 11, 0.08);
+    border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 10px;
+    padding: 11px 14px; font-size: 12.5px; color: #fcd34d; line-height: 1.5;
+  }
+  .attack-section { display: none; margin-bottom: 20px; }
+  .attack-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; margin-top: 8px; }
+  .attack-card {
+    background: var(--surface); border: 1px solid rgba(239, 68, 68, 0.32);
+    border-left: 3px solid var(--crit); border-radius: 10px; padding: 13px 15px;
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .attack-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .attack-title { font-size: 13.5px; font-weight: 600; color: var(--text); }
+  .attack-summary { font-size: 12.5px; color: var(--dim); line-height: 1.5; }
+  .attack-domains { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .dom-tag {
+    font-size: 10.5px; color: var(--dim); background: var(--bg);
+    border: 1px solid var(--border); padding: 2px 7px; border-radius: 999px;
+  }
+  .preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .preset-btn { font-size: 11.5px; padding: 5px 10px; border-radius: 7px; background: var(--bg); }
+
   @media (max-width: 780px) {
     .hero-grid { grid-template-columns: 1fr; }
     .finding-res { display: none; }
@@ -411,6 +435,16 @@ HTML_DASHBOARD = r"""<!DOCTYPE html>
     </div>
   </div>
 
+  <div id="warnBanner" class="warn-banner"></div>
+
+  <section id="attackSection" class="attack-section">
+    <div style="display:flex;align-items:center;justify-content:space-between;">
+      <div class="card-label" style="margin:0;">Correlated Attack Paths (Toxic Combinations)</div>
+      <span id="attackCount" style="font-size:11.5px;color:#fca5a5;font-weight:600;"></span>
+    </div>
+    <div id="attackGrid" class="attack-grid"></div>
+  </section>
+
   <div class="toolbar">
     <div class="segmented">
       <button class="active" onclick="setDomain('ALL', this)">All (<span id="dAll">0</span>)</button>
@@ -456,6 +490,12 @@ HTML_DASHBOARD = r"""<!DOCTYPE html>
       </div>
 
       <div id="customFields" class="card" style="padding:14px;margin-top:12px;display:none;">
+        <div class="card-label">Real-World Quick Presets</div>
+        <div class="preset-row">
+          <button type="button" class="preset-btn" onclick="applyPreset('https://purohitgorang.github.io/developer-portfolio/', 'C:\\\\Users\\\\Animesh\\\\Projects\\\\04-dronewatch', '')">Drone Hawk + Portfolio</button>
+          <button type="button" class="preset-btn" onclick="applyPreset('https://purohitgorang.github.io/developer-portfolio/', '', '')">Live Portfolio Only</button>
+          <button type="button" class="preset-btn" onclick="applyPreset('http://127.0.0.1:8013', 'C:\\\\Users\\\\Animesh\\\\Projects\\\\13-aegis-audit', '')">EDITH Repo + Localhost</button>
+        </div>
         <div class="card-label">Target Inputs (Fill Any)</div>
         <div class="field">
           <label>Live Website URL (Web Perimeter + SSL)</label>
@@ -546,6 +586,13 @@ function setScanMode(m) {
   document.getElementById('modeCustomBtn').classList.toggle('active', m === 'custom');
   document.getElementById('demoHint').style.display = m === 'demo' ? 'block' : 'none';
   document.getElementById('customFields').style.display = m === 'custom' ? 'block' : 'none';
+}
+
+function applyPreset(url, path, cloud) {
+  setScanMode('custom');
+  document.getElementById('inUrl').value = url || '';
+  document.getElementById('inPath').value = path || '';
+  document.getElementById('inCloud').value = cloud || '';
 }
 
 function setDomain(dom, btn) {
@@ -646,7 +693,49 @@ function renderReport(r) {
     document.getElementById('priorityBtn').style.display = 'none';
   }
 
+  renderWarnings(r.warnings || []);
+  renderAttackPaths(r.attack_paths || []);
   renderFindings();
+}
+
+function renderWarnings(warnings) {
+  const banner = document.getElementById('warnBanner');
+  if (!warnings.length) {
+    banner.style.display = 'none';
+    banner.innerHTML = '';
+    return;
+  }
+  banner.style.display = 'block';
+  banner.innerHTML = '<strong>Scanner Telemetry Warnings:</strong> ' + warnings.map(w => escapeHtml(w)).join(' · ');
+}
+
+function renderAttackPaths(paths) {
+  const sec = document.getElementById('attackSection');
+  const grid = document.getElementById('attackGrid');
+  const cnt = document.getElementById('attackCount');
+  if (!paths.length) {
+    sec.style.display = 'none';
+    grid.innerHTML = '';
+    return;
+  }
+  sec.style.display = 'block';
+  cnt.textContent = `${paths.length} active chain${paths.length === 1 ? '' : 's'}`;
+  grid.innerHTML = paths.map(p => `
+    <div class="attack-card">
+      <div class="attack-head">
+        <span class="attack-title">${escapeHtml(p.title)}</span>
+        <span class="sev-pill sev-${escapeHtml(p.severity)}">${escapeHtml(p.severity)}</span>
+      </div>
+      <div class="attack-summary">${escapeHtml(p.summary)}</div>
+      <div class="attack-domains">
+        ${(p.domains || []).map(dom => `<span class="dom-tag">${escapeHtml(dom)}</span>`).join('')}
+        <span style="font-size:11px;color:var(--ok);margin-left:auto;">${escapeHtml((p.finding_ids || []).length)} linked findings</span>
+      </div>
+      <div style="font-size:11.5px;color:var(--dim);border-top:1px solid var(--border);padding-top:6px;">
+        <strong style="color:var(--ok);">Break Chain:</strong> ${escapeHtml(p.remediation)}
+      </div>
+    </div>
+  `).join('');
 }
 
 function jumpToPriority() {

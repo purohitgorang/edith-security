@@ -25,6 +25,20 @@ class HTTPHeadersSecurityCheck(BaseCheck):
         # Lowercase headers for consistent checking
         h_lower = {k.lower(): v for k, v in headers.items()}
 
+        # 0. Plain HTTP Transport Check (non-localhost)
+        if target_url.startswith("http://") and not any(h in target_url for h in ("localhost", "127.0.0.1")):
+            findings.append(Finding(
+                id=f"{self.rule_id}-http-cleartext",
+                rule_name=self.rule_name,
+                domain=self.domain,
+                severity=Severity.HIGH,
+                title="Unencrypted HTTP Transport (HTTPS Not Enforced)",
+                description="Endpoint is served over plaintext HTTP, exposing session cookies, credentials, and payloads to interception.",
+                resource=target_url,
+                remediation="Enforce HTTPS via TLS 1.2+ and configure an automatic HTTP-to-HTTPS 301 redirect.",
+                compliance_framework="OWASP Top 10 A02: Cryptographic Failures"
+            ))
+
         # 1. Content-Security-Policy (CSP)
         if "content-security-policy" not in h_lower:
             findings.append(Finding(
